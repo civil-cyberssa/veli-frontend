@@ -262,7 +262,7 @@ export default function LoginScreen() {
               </h2>
 
               {/* Avatares e texto - melhor espaçamento */}
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 pt-1 sm:pt-2">
+              {/* <div className="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 pt-1 sm:pt-2">
                 <div className="flex -space-x-2">
                   {publicFigures.map((avatar, index) => (
                     <Image
@@ -278,7 +278,7 @@ export default function LoginScreen() {
                 <p className="text-xs sm:text-sm text-muted-foreground font-medium">
                   Junte-se a milhares de estudantes
                 </p>
-              </div>
+              </div> */}
             </div>
 
             <div className="space-y-4">
