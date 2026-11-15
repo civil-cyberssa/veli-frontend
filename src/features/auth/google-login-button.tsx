@@ -49,6 +49,7 @@ export function GoogleLoginButton({
   onCredential,
 }: GoogleLoginButtonProps) {
   const buttonContainerRef = useRef<HTMLDivElement>(null)
+  const renderedWidthRef = useRef<number | null>(null)
   const [scriptReady, setScriptReady] = useState(false)
   const [scriptFailed, setScriptFailed] = useState(false)
   const { resolvedTheme } = useTheme()
@@ -60,6 +61,14 @@ export function GoogleLoginButton({
 
     if (!container || !googleAccounts || !clientId) return
 
+    const containerWidth = Math.floor(container.getBoundingClientRect().width)
+    const width = Math.min(Math.max(containerWidth || 320, 200), 400)
+
+    // GIS changes the container height while mounting its iframe. Keep the
+    // existing button unless its effective width actually changes.
+    if (renderedWidthRef.current === width) return
+    renderedWidthRef.current = width
+
     container.replaceChildren()
 
     googleAccounts.initialize({
@@ -70,8 +79,6 @@ export function GoogleLoginButton({
       },
     })
 
-    const containerWidth = Math.floor(container.getBoundingClientRect().width)
-
     googleAccounts.renderButton(container, {
       type: "standard",
       size: "large",
@@ -80,13 +87,14 @@ export function GoogleLoginButton({
       shape: "rectangular",
       logo_alignment: "left",
       locale: "pt-BR",
-      width: Math.min(Math.max(containerWidth || 320, 200), 400),
+      width,
     })
   }, [clientId, onCredential, resolvedTheme])
 
   useEffect(() => {
     if (!scriptReady) return
 
+    renderedWidthRef.current = null
     renderButton()
 
     const container = buttonContainerRef.current

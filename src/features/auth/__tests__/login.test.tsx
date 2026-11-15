@@ -50,6 +50,7 @@ vi.mock("next/script", async () => {
 
 describe("LoginScreen com Google", () => {
   let credentialCallback: ((response: { credential?: string }) => void) | null
+  let notifyResize: () => void
 
   beforeEach(() => {
     credentialCallback = null
@@ -57,6 +58,9 @@ describe("LoginScreen com Google", () => {
     vi.stubGlobal(
       "ResizeObserver",
       class ResizeObserverMock {
+        constructor(callback: () => void) {
+          notifyResize = callback
+        }
         observe() {}
         unobserve() {}
         disconnect() {}
@@ -88,8 +92,51 @@ describe("LoginScreen com Google", () => {
   afterEach(() => {
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     vi.clearAllMocks()
     localStorage.clear()
+  })
+
+  it("preserva o botão em mudanças de altura e só o recria quando a largura efetiva muda", async () => {
+    let width = 320
+    let height = 44
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () => ({ width, height, x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, toJSON: () => ({}) }),
+    )
+    const renderButton = vi.mocked(window.google!.accounts.id.renderButton)
+    renderButton.mockImplementation((container) => {
+      container.appendChild(document.createElement("iframe"))
+    })
+
+    const { container } = render(<LoginScreen />)
+    await waitFor(() => expect(renderButton).toHaveBeenCalledTimes(1))
+    const originalButton = container.querySelector("iframe")
+
+    act(() => {
+      notifyResize()
+      height = 48
+      notifyResize()
+      notifyResize()
+    })
+    expect(renderButton).toHaveBeenCalledTimes(1)
+    expect(container.querySelector("iframe")).toBe(originalButton)
+
+    act(() => {
+      width = 380
+      notifyResize()
+    })
+    expect(renderButton).toHaveBeenCalledTimes(2)
+    expect(renderButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ width: 380 }))
+    expect(container.querySelector("iframe")).not.toBe(originalButton)
+
+    act(() => {
+      width = 420
+      notifyResize()
+      width = 460
+      notifyResize()
+    })
+    expect(renderButton).toHaveBeenCalledTimes(3)
+    expect(renderButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ width: 400 }))
   })
 
   it("cria a sessão e redireciona após receber o ID token", async () => {
