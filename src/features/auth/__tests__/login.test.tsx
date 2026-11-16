@@ -51,9 +51,23 @@ vi.mock("next/script", async () => {
 describe("LoginScreen com Google", () => {
   let credentialCallback: ((response: { credential?: string }) => void) | null
   let notifyResize: () => void
+  let frames: Map<number, FrameRequestCallback>
+
+  const flushFrame = () => {
+    const callbacks = [...frames.values()]
+    frames.clear()
+    act(() => callbacks.forEach((callback) => callback(0)))
+  }
 
   beforeEach(() => {
     credentialCallback = null
+    frames = new Map()
+    let frameId = 0
+    vi.stubGlobal("requestAnimationFrame", vi.fn((callback: FrameRequestCallback) => {
+      frames.set(++frameId, callback)
+      return frameId
+    }))
+    vi.stubGlobal("cancelAnimationFrame", vi.fn((id: number) => frames.delete(id)))
     vi.stubEnv("NEXT_PUBLIC_GOOGLE_CLIENT_ID", "google-client-id")
     vi.stubGlobal(
       "ResizeObserver",
@@ -118,6 +132,8 @@ describe("LoginScreen com Google", () => {
       notifyResize()
       notifyResize()
     })
+    expect(frames.size).toBe(1)
+    flushFrame()
     expect(renderButton).toHaveBeenCalledTimes(1)
     expect(container.querySelector("iframe")).toBe(originalButton)
 
@@ -125,6 +141,9 @@ describe("LoginScreen com Google", () => {
       width = 380
       notifyResize()
     })
+    expect(renderButton).toHaveBeenCalledTimes(1)
+    expect(container.querySelector("iframe")).toBe(originalButton)
+    flushFrame()
     expect(renderButton).toHaveBeenCalledTimes(2)
     expect(renderButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ width: 380 }))
     expect(container.querySelector("iframe")).not.toBe(originalButton)
@@ -135,8 +154,23 @@ describe("LoginScreen com Google", () => {
       width = 460
       notifyResize()
     })
+    expect(frames.size).toBe(1)
+    flushFrame()
     expect(renderButton).toHaveBeenCalledTimes(3)
     expect(renderButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ width: 400 }))
+  })
+
+  it("cancela a atualização pendente ao desmontar", async () => {
+    const renderButton = vi.mocked(window.google!.accounts.id.renderButton)
+    const { unmount } = render(<LoginScreen />)
+    await waitFor(() => expect(renderButton).toHaveBeenCalledTimes(1))
+
+    act(() => notifyResize())
+    expect(frames.size).toBe(1)
+    unmount()
+    expect(frames.size).toBe(0)
+    flushFrame()
+    expect(renderButton).toHaveBeenCalledTimes(1)
   })
 
   it("cria a sessão e redireciona após receber o ID token", async () => {

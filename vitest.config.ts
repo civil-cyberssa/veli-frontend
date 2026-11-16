@@ -4,6 +4,7 @@ import path from 'path'
 
 export default defineConfig({
   plugins: [react()],
+  css: { postcss: { plugins: [] } },
   test: {
     environment: 'jsdom',
     exclude: ['e2e/**', 'node_modules/**', '.next/**'],

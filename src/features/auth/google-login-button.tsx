@@ -100,10 +100,22 @@ export function GoogleLoginButton({
     const container = buttonContainerRef.current
     if (!container || typeof ResizeObserver === "undefined") return
 
-    const observer = new ResizeObserver(renderButton)
+    let pendingFrame: number | null = null
+    const observer = new ResizeObserver(() => {
+      // GIS mutates the observed element. Defer those writes until the next
+      // frame so they cannot trigger another resize in this delivery cycle.
+      if (pendingFrame !== null) return
+      pendingFrame = requestAnimationFrame(() => {
+        pendingFrame = null
+        renderButton()
+      })
+    })
     observer.observe(container)
 
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      if (pendingFrame !== null) cancelAnimationFrame(pendingFrame)
+    }
   }, [renderButton, scriptReady])
 
   const unavailable = scriptFailed || !clientId
