@@ -408,14 +408,18 @@ export default function LoginScreen() {
               <p className="text-[10px] sm:text-xs text-center text-muted-foreground leading-relaxed pt-2 sm:pt-4 px-1 sm:px-2">
                 Ao continuar, você concorda com nossos{" "}
                 <a
-                  href="/termos"
+                  href="/Veli_Termos_de_Uso_Oficial.pdf"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="text-primary hover:underline font-semibold"
                 >
                   Termos de Uso
                 </a>{" "}
                 e{" "}
                 <a
-                  href="/privacidade"
+                  href="/Veli_Politica_de_Privacidade_Oficial.pdf"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="text-primary hover:underline font-semibold"
                 >
                   Política de Privacidade

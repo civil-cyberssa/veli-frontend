@@ -103,6 +103,25 @@ describe("LoginScreen com Google", () => {
     })
   })
 
+  it("direciona os links legais para os documentos oficiais", () => {
+    render(<LoginScreen />)
+
+    const termsLink = screen.getByRole("link", { name: "Termos de Uso" })
+    const privacyLink = screen.getByRole("link", {
+      name: "Política de Privacidade",
+    })
+
+    expect(termsLink).toHaveAttribute("href", "/Veli_Termos_de_Uso_Oficial.pdf")
+    expect(termsLink).toHaveAttribute("target", "_blank")
+    expect(termsLink).toHaveAttribute("rel", "noopener noreferrer")
+    expect(privacyLink).toHaveAttribute(
+      "href",
+      "/Veli_Politica_de_Privacidade_Oficial.pdf",
+    )
+    expect(privacyLink).toHaveAttribute("target", "_blank")
+    expect(privacyLink).toHaveAttribute("rel", "noopener noreferrer")
+  })
+
   afterEach(() => {
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
