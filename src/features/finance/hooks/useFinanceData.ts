@@ -18,6 +18,8 @@ import type {
   SimpleLanguage,
   StartPaymentPayload,
   StartPaymentResponse,
+  SubscriptionCardChangeStatus,
+  SubscriptionReceipt,
 } from '@/src/features/finance/types'
 
 const fetcher = async <T,>(url: string, token: string): Promise<T> => {
@@ -43,6 +45,43 @@ const fetcher = async <T,>(url: string, token: string): Promise<T> => {
     )
   }
 
+  return response.json()
+}
+
+export class CardChangeRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    detail: string
+  ) {
+    super(detail)
+    this.name = 'CardChangeRequestError'
+  }
+}
+
+export async function readCardChangeError(response: Response): Promise<CardChangeRequestError> {
+  const contentType = response.headers.get('content-type') ?? ''
+  const payload = contentType.includes('application/json')
+    ? await response.json().catch(() => null)
+    : null
+  const code = typeof payload?.code === 'string' && payload.code
+    ? payload.code
+    : contentType.includes('application/json') ? 'card_change_http_error' : 'invalid_server_response'
+  const detail = typeof payload?.detail === 'string' && payload.detail
+    ? payload.detail
+    : contentType.includes('application/json')
+      ? 'Não foi possível iniciar a troca de cartão.'
+      : 'O servidor retornou uma resposta inválida. Contate o suporte.'
+  return new CardChangeRequestError(response.status, code, detail)
+}
+
+const cardChangeStatusFetcher = async (url: string, token: string): Promise<SubscriptionCardChangeStatus> => {
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    credentials: 'include',
+  })
+  if (!response.ok) throw await readCardChangeError(response)
   return response.json()
 }
 
@@ -170,6 +209,49 @@ export function usePendingPayment(orderId: number | null) {
     error: error ?? null,
     isLoading,
     mutate,
+  }
+}
+
+export function useSubscriptionManagement(subscriptionId?: number | null) {
+  const { data: session, status } = useSession()
+  const base = subscriptionId
+    ? `${process.env.NEXT_PUBLIC_API_URL}/student-portal/billing-subscriptions/${subscriptionId}`
+    : null
+  const key = status === 'authenticated' && session?.access && base
+    ? [base, session.access] as [string, string]
+    : null
+  const receipts = useSWR<SubscriptionReceipt[]>(
+    key ? [`${key[0]}/receipts`, key[1]] : null,
+    ([url, token]: [string, string]) => fetcher<SubscriptionReceipt[]>(url, token)
+  )
+  const cardChange = useSWR<SubscriptionCardChangeStatus>(
+    key ? [`${key[0]}/card-change`, key[1]] : null,
+    ([url, token]: [string, string]) => cardChangeStatusFetcher(url, token),
+    { refreshInterval: (value) => value?.status === 'pending' ? 5000 : 0 }
+  )
+
+  const startCardChange = async () => {
+    if (!key) throw new Error('Entre na sua conta para alterar o cartão.')
+    const response = await fetch(`${key[0]}/card-change`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key[1]}`, Accept: 'application/json', 'Content-Type': 'application/json' },
+      credentials: 'include',
+    })
+    if (!response.ok) throw await readCardChangeError(response)
+    const payload = await response.json().catch(() => null)
+    if (!payload?.checkout_url) {
+      throw new CardChangeRequestError(response.status, 'destination_url_missing', 'O gateway não retornou o link para gerenciar a assinatura.')
+    }
+    return payload.checkout_url as string
+  }
+
+  return {
+    receipts: receipts.data ?? [],
+    receiptsError: receipts.error as Error | undefined,
+    cardChange: cardChange.data,
+    cardChangeError: cardChange.error as Error | undefined,
+    refresh: () => { void receipts.mutate(); void cardChange.mutate() },
+    startCardChange,
   }
 }
 

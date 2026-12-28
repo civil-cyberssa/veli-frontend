@@ -105,6 +105,7 @@ export interface BillingSubscription {
   id: number
   status: string
   gateway?: string
+  recurrence_mode?: string
   gateway_subscription_id: string
   gateway_customer_id: string
   billing_method: string
@@ -112,6 +113,23 @@ export interface BillingSubscription {
   cancel_at_period_end: boolean
   canceled_at: string | null
   last_charge_status: string | null
+}
+
+export interface SubscriptionReceipt {
+  charge_id: number
+  cycle_number: number | null
+  amount: string
+  paid_at: string | null
+  gateway: string
+  receipt_url: string | null
+}
+
+export interface SubscriptionCardChangeStatus {
+  status: string | null
+  gateway: string | null
+  can_change: boolean
+  charge_current?: boolean
+  current_cycle_processing?: boolean
 }
 
 export interface PaymentStatusResponse {

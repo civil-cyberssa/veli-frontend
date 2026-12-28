@@ -32,12 +32,14 @@ import {
 import { LogoPulseLoader } from '@/components/shared/logo-loader'
 import { useStudentProfile } from '@/src/features/profile/hooks/use-student-profile'
 import {
+  CardChangeRequestError,
   useAdvancePayment,
   useChangePaymentOption,
   useOrderPaymentStatus,
   usePendingPayment,
   usePaymentGatewayConfig,
   useStartPayment,
+  useSubscriptionManagement,
 } from '@/src/features/finance/hooks/useFinanceData'
 import {
   AbacatePayCardFields,
@@ -329,6 +331,35 @@ export default function PaymentDetailsPage({ params }: PaymentDetailsPageProps) 
       : paymentStatus?.latest_charge ?? payment?.latest_charge ?? null
   const billingSubscription =
     paymentStatus?.billing_subscription ?? payment?.billing_subscription ?? null
+  const billingSubscriptionId = billingSubscription?.id
+  const requestedCardChange = searchParams.get('acao') === 'trocar-cartao'
+  const subscriptionManagement = useSubscriptionManagement(billingSubscriptionId)
+  const [isChangingCard, setIsChangingCard] = useState(false)
+  const [cardChangeFailure, setCardChangeFailure] = useState<{
+    status: number | null
+    code: string
+    detail: string
+  } | null>(null)
+
+  useEffect(() => {
+    if (billingSubscriptionId && requestedCardChange) {
+      document.getElementById('subscription-management')?.scrollIntoView({ behavior: 'smooth' })
+    }
+  }, [billingSubscriptionId, requestedCardChange])
+
+  async function handleCardChange() {
+    setIsChangingCard(true)
+    setCardChangeFailure(null)
+    try {
+      const checkoutUrl = await subscriptionManagement.startCardChange()
+      window.location.assign(checkoutUrl)
+    } catch (cardChangeError) {
+      setCardChangeFailure(cardChangeError instanceof CardChangeRequestError
+        ? { status: cardChangeError.status, code: cardChangeError.code, detail: cardChangeError.message }
+        : { status: null, code: 'request_failed', detail: cardChangeError instanceof Error ? cardChangeError.message : 'Não foi possível alterar o cartão.' })
+      setIsChangingCard(false)
+    }
+  }
   const checkoutStatus = paymentStatus?.checkout_status ?? payment?.checkout_status ?? ''
   const paymentType = isAdvancePaymentFlow
     ? requestedPaymentType ?? paymentStatus?.payment_type ?? payment?.payment_type ?? ''
@@ -1582,6 +1613,107 @@ export default function PaymentDetailsPage({ params }: PaymentDetailsPageProps) 
               )}
             </div>
           )}
+        </Card>
+      )}
+
+      {billingSubscription && (
+        <Card id="subscription-management" className="border-border/60 p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold">Sua assinatura</h2>
+              <p className="text-sm text-muted-foreground">
+                {billingSubscription.gateway === 'stripe' ? 'Stripe' : 'AbacatePay'} · {billingSubscription.status}
+              </p>
+            </div>
+            <Button
+              type="button"
+              onClick={handleCardChange}
+              disabled={isChangingCard || !subscriptionManagement.cardChange?.can_change}
+            >
+              {isChangingCard ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
+              {billingSubscription.gateway === 'abacatepay'
+                ? 'Abrir portal AbacatePay'
+                : billingSubscription.status === 'past_due' ? 'Pagar fatura e alterar cartão' : 'Alterar cartão'}
+            </Button>
+          </div>
+          {billingSubscription.gateway === 'abacatepay' && subscriptionManagement.cardChange?.can_change && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              No portal do AbacatePay você pode ver pagamentos e trocar o cartão. Ele também oferece cancelamento da assinatura e pedido de reembolso.
+              {' '}A troca cobra o novo cartão no próximo ciclo; se houver uma cobrança vencida, ela será cobrada imediatamente.
+            </p>
+          )}
+          {cardChangeFailure && (
+            <div role="alert" className="mt-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+              <p className="font-semibold">
+                {cardChangeFailure.status ? `HTTP ${cardChangeFailure.status} · ` : ''}{cardChangeFailure.code}
+              </p>
+              <p className="mt-1">{cardChangeFailure.detail}</p>
+            </div>
+          )}
+          {!subscriptionManagement.cardChange?.can_change && !subscriptionManagement.cardChangeError && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              {!subscriptionManagement.cardChange
+                ? 'Verificando a disponibilidade da troca de cartão...'
+                : subscriptionManagement.cardChange.status === 'needs_review'
+                  ? 'A troca anterior precisa ser conferida pelo suporte.'
+                  : subscriptionManagement.cardChange.current_cycle_processing
+                    ? 'A cobrança atual está na janela de vencimento. Se ela falhar, você poderá pagá-la com outro cartão nesta página.'
+                  : billingSubscription.billing_method !== 'credit_card'
+                    ? 'A troca de cartão está disponível para assinaturas pagas com cartão de crédito.'
+                    : !['active', 'past_due'].includes(billingSubscription.status)
+                      ? 'A troca de cartão está disponível para assinaturas ativas ou com cobrança pendente.'
+                      : 'Esta assinatura precisa de atendimento para trocar o cartão.'}
+            </p>
+          )}
+          {subscriptionManagement.cardChange?.status === 'pending' && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              {subscriptionManagement.cardChange.charge_current
+                ? 'Aguardando a confirmação do pagamento da fatura atual e do novo cartão.'
+                : 'Aguardando a confirmação do novo cartão.'}
+            </p>
+          )}
+          {subscriptionManagement.cardChange?.status === 'complete' && searchParams.get('card_change') === 'return' && (
+            <p className="mt-3 text-sm text-emerald-700">
+              {subscriptionManagement.cardChange.charge_current
+                ? 'Fatura atual paga. Novo cartão confirmado para as próximas cobranças.'
+                : 'Novo cartão confirmado para as próximas cobranças.'}
+            </p>
+          )}
+          {subscriptionManagement.cardChange?.status === 'needs_review' && (
+            <p className="mt-3 text-sm text-amber-700">Estamos conferindo a atualização do cartão. Entre em contato com o suporte.</p>
+          )}
+          {subscriptionManagement.cardChange?.status === 'failed' && (
+            <p className="mt-3 text-sm text-amber-700">A troca anterior não foi concluída. Você pode tentar novamente.</p>
+          )}
+          {subscriptionManagement.cardChangeError && (
+            <div role="alert" className="mt-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+              <p className="font-semibold">
+                {subscriptionManagement.cardChangeError instanceof CardChangeRequestError
+                  ? `HTTP ${subscriptionManagement.cardChangeError.status} · ${subscriptionManagement.cardChangeError.code}`
+                  : 'request_failed'}
+              </p>
+              <p className="mt-1">{subscriptionManagement.cardChangeError.message}</p>
+            </div>
+          )}
+          <div className="mt-6 border-t border-border/60 pt-5">
+            <h3 className="font-semibold">Recibos</h3>
+            {subscriptionManagement.receiptsError ? (
+              <p className="mt-2 text-sm text-destructive">Não foi possível carregar os recibos.</p>
+            ) : subscriptionManagement.receipts.length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">Nenhum pagamento confirmado nesta assinatura.</p>
+            ) : (
+              <div className="mt-3 space-y-2">
+                {subscriptionManagement.receipts.map((item) => (
+                  <div key={item.charge_id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 p-3 text-sm">
+                    <span>{item.cycle_number ? `Mensalidade ${item.cycle_number}` : 'Pagamento inicial'} · {item.paid_at ? formatDate(item.paid_at) : 'Data indisponível'} · {formatCurrency(item.amount)}</span>
+                    {item.receipt_url ? (
+                      <a href={item.receipt_url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline">Ver recibo</a>
+                    ) : <span className="text-muted-foreground">Recibo indisponível</span>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </Card>
       )}
 

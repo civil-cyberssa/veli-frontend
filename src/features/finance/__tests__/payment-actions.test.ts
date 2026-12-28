@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useCreateOrder, useStartPayment } from '../hooks/useFinanceData'
+import { readCardChangeError, useCreateOrder, useStartPayment } from '../hooks/useFinanceData'
 
 const state = vi.hoisted(() => ({ session: null as null | { access: string } }))
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: state.session }) }))
@@ -10,6 +10,26 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); state.session = nul
 const paymentPayload = { holder_is_customer: true, installments: 1, accept_contract: true }
 
 describe('P0 financial actions', () => {
+  it('shows the HTTP status, code and detail returned by card change', async () => {
+    const response = new Response(JSON.stringify({ code: 'gateway_unavailable', detail: 'Gateway indisponível.' }), {
+      status: 503, headers: { 'content-type': 'application/json' },
+    })
+    const error = await readCardChangeError(response)
+    expect(error.status).toBe(503)
+    expect(error.code).toBe('gateway_unavailable')
+    expect(error.message).toBe('Gateway indisponível.')
+  })
+
+  it('does not expose HTML returned by a failed card change', async () => {
+    const response = new Response('<html>Server Error</html>', {
+      status: 500, headers: { 'content-type': 'text/html' },
+    })
+    const error = await readCardChangeError(response)
+    expect(error.status).toBe(500)
+    expect(error.code).toBe('invalid_server_response')
+    expect(error.message).not.toContain('<html>')
+  })
+
   it('does not request a payment or order without a session', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)

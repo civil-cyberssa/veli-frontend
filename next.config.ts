@@ -9,6 +9,16 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
+        hostname: "veli-production-data-media-635867291691-us-east-1.s3.amazonaws.com",
+        pathname: "/language_icons/**",
+      },
+      {
+        protocol: "https",
+        hostname: "veli-production-data-media-635867291691-us-east-1.s3.amazonaws.com",
+        pathname: "/profile_pics/**",
+      },
+      {
+        protocol: "https",
         hostname: "images.unsplash.com",
       },
       {
